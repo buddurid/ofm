@@ -124,6 +124,14 @@ class Campaign:
         return cmd
 
     def start(self, *, warmup: int = WARMUP_SEC) -> "Campaign":
+        # Starting twice launches a second container under the same --name,
+        # which docker refuses; the failed Popen then replaces the live one,
+        # so `finished` reads True immediately, the loop exits, and stop()
+        # leaves the real container fuzzing with nobody reading it. Entering
+        # an already-started campaign as a context manager is the obvious way
+        # to do that by accident.
+        if self.process is not None:
+            return self
         if not self.target.has_afl_build():
             raise OfmError(
                 f"no campaign build in {self.target.out_dir} — run `ofm build`"
@@ -150,7 +158,17 @@ class Campaign:
 
     @property
     def finished(self) -> bool:
-        return self.process is not None and self.process.poll() is not None
+        """True once the fuzzer is gone.
+
+        Checked against the container, not our Popen: the two can disagree,
+        and believing the handle has already ended one campaign fourteen
+        minutes into an hour.
+        """
+        if self.process is None:
+            return False
+        if self.process.poll() is None:
+            return False
+        return not self.running()
 
     def elapsed(self) -> float:
         return time.time() - self.started_at if self.started_at else 0.0
@@ -165,10 +183,26 @@ class Campaign:
         """AFL writes root-owned 0700 dirs; make the queue readable again."""
         chown_to_host(self.campaign_out)
 
+    def running(self) -> bool:
+        """Is the CONTAINER alive? Not the same as our Popen being alive."""
+        proc = subprocess.run(
+            ["docker", "ps", "--filter", f"name=^{self.container_name}$",
+             "--format", "{{.Names}}"],
+            capture_output=True, text=True)
+        return self.container_name in (proc.stdout or "")
+
     def stop(self) -> None:
-        if self.process and self.process.poll() is None:
+        """Kill the container, then reap our handle on it.
+
+        The container is addressed by name rather than through the Popen:
+        afl-fuzz outlives a dead client handle perfectly happily, and a stop
+        that only looked at the handle left an hour-long fuzzing container
+        running with nothing attached to it.
+        """
+        if self.running():
             subprocess.run(["docker", "kill", self.container_name],
                            capture_output=True)
+        if self.process and self.process.poll() is None:
             try:
                 self.process.wait(timeout=60)
             except subprocess.TimeoutExpired:

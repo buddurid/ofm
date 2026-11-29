@@ -6,8 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import (config_test, digest_test, layering_test,
-               projects_test, query_test)
+from . import (campaign_test, config_test, digest_test,
+               layering_test, projects_test, query_test)
 
 
 def main() -> int:
@@ -33,6 +33,18 @@ def main() -> int:
             query_test.main(Path(td))
     except Exception as exc:                       # noqa: BLE001
         failures.append(("query", exc))
+        print(f"  FAILED: {exc}")
+
+    print("\n=== campaign ===")
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            infra = root / "oss-fuzz"
+            (infra / "infra").mkdir(parents=True)
+            (infra / "infra" / "helper.py").write_text("#\n")
+            campaign_test.main(root, infra)
+    except Exception as exc:                       # noqa: BLE001
+        failures.append(("campaign", exc))
         print(f"  FAILED: {exc}")
 
     print("\n=== projects ===")
