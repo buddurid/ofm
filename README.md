@@ -19,7 +19,7 @@ Needs Python 3.11+, docker, and a local oss-fuzz checkout.
 
 ## Configure a target
 
-One file per target, `ofm.toml`:
+One file per target. Copy `ofm.example.toml` to `ofm.toml` and edit:
 
 ```toml
 [target]
@@ -32,23 +32,58 @@ architecture = "x86_64"
 language     = "c"
 ```
 
-Every setting can be overridden by an `OFM_*` environment variable or a
-command-line flag. Nothing else in the package names a project or a fuzzer.
+Commands find the nearest `ofm.toml` by walking up from the working
+directory. Any setting can be overridden by an `OFM_*` environment variable
+or a flag, and `Target.load(discover=False)` turns discovery off entirely.
+Nothing else in the package names a project or a fuzzer.
 
 ## Use it
 
 ```bash
-ofm build                     # coverage build (stashed) + AFL/ASan build
-ofm corpus pull --gcloud gs://...      # seeds
-ofm run --seconds 3600 --tick 900      # campaign, coverage snapshot every 15 min
+ofm build                          # coverage build (stashed) + campaign build
+ofm build --status                 # what is on disk, built when
 
-ofm query --totals                     # 19.49% lines, 22.73% functions, ...
-ofm query --function xmlParseStartTag2 # 97.1%, dark ranges 8975-8979, ...
-ofm query --dark --top 20              # biggest never-executed reachable functions
+ofm corpus pull --gcloud gs://...  # or --url ZIP, or --from DIR
+ofm corpus stats seeds/
+ofm corpus min seeds/ --out seeds_min/
 
-ofm compare runs/A runs/B              # what one run reached and the other didn't
-ofm timeline runs/A --watch            # live per-tick progress
+ofm run --run-dir runs/a --seconds 3600 --tick 900 \
+        --foreign corpus/pulled    # resume from a corpus, snapshot every 15 min
+ofm status --inject-dir runs/a/inject
+
+ofm coverage --corpus runs/a/afl_out/main/queue --report-dir runs/a/cov
+ofm digest runs/a/cov              # rebuild digest.json for a report dir
+ofm timeline runs/a/tick_report    # per-tick table (--html for the report)
 ```
+
+Asking a digest questions:
+
+```bash
+ofm query --digest runs/a/tick_003 --totals
+ofm query --digest runs/a/tick_003 --function xmlParseStartTag2
+ofm query --digest runs/a/tick_003 --dark --top 20
+ofm query --digest runs/a/tick_003 --vs runs/b/tick_003 \
+          --function xmlParseStartTag2
+```
+
+```
+xmlParseStartTag2
+                                   A           B     delta
+  lines covered                   594         565       +29
+  pct                           97.1%       92.3%     +4.8 pp
+  dark only in B: 8908-8914, 8918-8922, 8950-8956, 8958-8962, 8966-8970
+```
+
+Comparing two whole runs:
+
+```bash
+ofm compare runs/a/tick_003 runs/b/tick_003 --label-a agent --label-b control
+ofm compare runs/a/tick_003 runs/b/tick_003 --html out.html
+```
+
+Injecting into a live campaign is what `-F` is for; the `Injector` in
+`campaign/` writes there and `ofm status --inject-dir` reports which inputs
+AFL actually took.
 
 ## Why two builds
 

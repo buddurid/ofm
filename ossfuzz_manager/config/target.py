@@ -39,10 +39,17 @@ class Target:
     # ---------------------------------------------------------------- #
 
     @classmethod
-    def load(cls, path: str | Path | None = None, **overrides) -> "Target":
-        """TOML (or discovered TOML) <- environment <- explicit overrides."""
+    def load(cls, path: str | Path | None = None, *, discover: bool = True,
+             **overrides) -> "Target":
+        """TOML (or discovered TOML) <- environment <- explicit overrides.
+
+        `discover=False` turns off the walk up the directory tree. A caller
+        that means "exactly these settings" gets exactly these settings,
+        rather than silently inheriting a config file from some ancestor
+        directory it never looked in.
+        """
         data: dict = {}
-        toml_path = Path(path) if path else cls.discover()
+        toml_path = Path(path) if path else (cls.discover() if discover else None)
         if toml_path is not None:
             data.update(cls._from_toml(toml_path))
         data.update(cls._from_env())
@@ -145,6 +152,16 @@ class Target:
 
     def has_coverage_build(self) -> bool:
         return self.coverage_binary.is_file()
+
+    def image_or_base_runner(self) -> str:
+        """Image to run this target's own binaries in.
+
+        base-runner carries the AFL tools that the build copied into /out
+        plus the right loader; there is no project-specific runtime image.
+        """
+        from ..utils.docker import BASE_RUNNER
+
+        return BASE_RUNNER
 
     def as_dict(self) -> dict:
         data = asdict(self)

@@ -18,14 +18,19 @@ belongs in `ofm.toml`.
 ## Layout, and the layering rule
 
 ```
-utils/      logging, errors, the ONE docker invoker            layer 0
-config/     Target: what we work on and where its files are    layer 1
-coverage/   digest format, replay, timeline, queries           layer 2
-build/      the two builds and the coverage stash              layer 3
-corpus/     fetch, normalize, minimize                         layer 3
-campaign/   AFL launch, fuzzer_stats, input injection          layer 4
-report/     HTML output                                        layer 5
-cli/        argument parsing                                   layer 6
+utils/      log.py, docker.py            the ONE docker invoker    layer 0
+config/     target.py                    Target + derived paths    layer 1
+coverage/   digest.py  the one writer + typed reader              layer 2
+            replay.py  corpus -> profraw -> export -> digest
+            timeline.py per-tick snapshots, growth, latest digest
+            query.py   function/line/dark lookups and diffs
+build/      builder.py the two builds, the stash, status           layer 3
+corpus/     pull.py    fetch + normalize + dedup                   layer 3
+            inspect.py stats, afl-cmin
+campaign/   afl.py     afl-fuzz with -F, fuzzer_stats              layer 4
+            inject.py  offer inputs mid-run, verify what landed
+report/     html.py    progress and comparison reports             layer 5
+cli/        main.py    argparse over the library                   layer 6
 ```
 
 A package may import its own layer or below, never above.

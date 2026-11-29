@@ -282,8 +282,15 @@ class Digest:
         )
 
     @classmethod
-    def load(cls, path: str | Path) -> "Digest":
-        """Load a digest.json, or a directory containing one."""
+    def load(cls, path: str | Path, *, allow_thin: bool = False) -> "Digest":
+        """Load a digest.json, or a directory containing one.
+
+        A digest written by the old thin writer parses fine and then reports
+        every function as 0/0 lines, which reads as "measured, found
+        nothing" rather than "never measured". That is how a campaign spent
+        an hour selecting targets from empty pools. Refuse it here, at the
+        boundary, where the message can say what to do about it.
+        """
         path = Path(path)
         if path.is_dir():
             path = path / "digest.json"
@@ -292,6 +299,13 @@ class Digest:
         digest = cls.from_dict(json.loads(path.read_text()), path=path)
         if not digest.functions:
             raise OfmError(f"{path} holds no function coverage — stale or truncated")
+        if not digest.is_rich and not allow_thin:
+            raise OfmError(
+                f"{path} is a thin digest: it carries function names but no "
+                "line coverage, uncovered ranges or target pools. Regenerate "
+                "it with `ofm digest` against the same report directory, or "
+                "pass allow_thin=True if totals alone are all you need."
+            )
         return digest
 
     @property

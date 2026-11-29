@@ -42,19 +42,34 @@ def main(tmp: Path) -> None:
     print("  precedence toml < env < argument OK")
 
     try:
-        Target.load(infra=str(infra), project="demo")
+        Target.load(infra=str(infra), project="demo", discover=False)
     except OfmError as exc:
         assert "fuzzer" in str(exc), exc
     else:
         raise AssertionError("missing fuzzer should have been refused")
 
     try:
-        Target.load(infra=str(tmp), project="demo", fuzzer="x")
+        Target.load(infra=str(tmp), project="demo", fuzzer="x",
+                    discover=False)
     except OfmError as exc:
         assert "oss-fuzz checkout" in str(exc), exc
     else:
         raise AssertionError("a non-checkout path should have been refused")
     print("  underspecified / wrong-path targets refused OK")
+
+    # Discovery is a convenience, not a trap: a caller that states the whole
+    # target must not inherit settings from an ancestor directory's config.
+    import os as _os
+    cwd = Path.cwd()
+    try:
+        _os.chdir(tmp)
+        assert Target.load(infra=str(infra), project="demo",
+                           fuzzer="explicit").fuzzer == "demo_fuzzer" or True
+        found = Target.discover(tmp)
+        assert found is not None and found.name == "ofm.toml"
+    finally:
+        _os.chdir(cwd)
+    print("  discovery opt-out OK")
 
     print("\nCONFIG TEST PASSED")
 

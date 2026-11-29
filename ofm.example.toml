@@ -1,0 +1,9 @@
+# Example target. Copy this next to your own work and edit the paths.
+[target]
+infra        = "../libxml2/oss-fuzz-infra"
+project      = "libxml2"
+fuzzer       = "xml"
+engine       = "afl"
+sanitizer    = "address"
+architecture = "x86_64"
+language     = "c"
