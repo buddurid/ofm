@@ -2,5 +2,9 @@ __pycache__/
 *.pyc
 .venv/
 *.egg-info/
-build/
-dist/
+
+# Anchored to the repo root. Unanchored, "build/" matches at ANY depth and
+# silently swallowed ossfuzz_manager/build/ -- four source modules that a
+# clone therefore never received, leaving `ofm` unimportable.
+/build/
+/dist/
