@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..build import (Provisioned, default_corpus_dir, ensure_builds,
-                     list_fuzzers, list_projects, setup,
+                     list_fuzzers, list_projects, resolve, setup,
                      status as build_status)
 from ..campaign import Campaign, imported_inputs, read_stats
 from ..config import Target
@@ -70,6 +70,30 @@ def _ranges_str(ranges, limit: int = 8) -> str:
 # ---------------------------------------------------------------------- #
 # commands
 # ---------------------------------------------------------------------- #
+
+def cmd_target(args) -> int:
+    """Everything derivable about the configured target.
+
+    A consumer should need to know a project and a harness name; where the
+    source sits, which file holds the entry point and what the project's
+    symbols look like are all lookups. This is how another tool asks.
+    """
+    target = resolve_target(args)
+    functions = None
+    if args.digest:
+        functions = [f.name for f in Digest.load(args.digest).functions]
+    resolved = resolve(target, functions)
+    if args.json:
+        print(json.dumps(resolved.as_dict(), indent=2))
+        return 0
+    _print(*resolved.describe())
+    missing = [k for k in ("source_dir", "harness_file")
+               if resolved.as_dict()[k] is None]
+    if missing:
+        _print("", "  " + ", ".join(missing) + " not found — the build may "
+                   "have been cleaned, or the source lives elsewhere.")
+    return 0
+
 
 def cmd_build(args) -> int:
     target = resolve_target(args)
@@ -432,6 +456,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force-build", action="store_true")
     p.add_argument("--write-config", help="write an ofm.toml for this target")
     p.set_defaults(func=cmd_setup)
+
+    p = sub.add_parser("target",
+                       help="resolved paths and symbols for the target")
+    add_target_flags(p, visible=("project", "fuzzer"))
+    p.add_argument("--digest", help="digest to read symbol prefixes from")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_target)
 
     p = sub.add_parser("build", help="build the campaign and coverage binaries")
     add_target_flags(p)
