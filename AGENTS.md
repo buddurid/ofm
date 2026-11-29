@@ -109,6 +109,13 @@ never import a generator.** The moment it does, that generator's
 dependencies become this package's dependencies and a plain campaign stops
 working without it.
 
+A generator is a **separate project**, so its configuration is a separate
+file, passed with `--generator-config`. Nothing shipped in this repo may
+name a particular generator: `ofm.example.toml` describes a target and
+nothing else, and `generator.example.toml` uses placeholder commands. The
+file that wires a real pair together belongs to the workspace, not to either
+repository.
+
 Per cycle the loop: minimizes the live queue, resolves the freshest digest,
 fills `{run_dir} {digest_dir} {corpus_dir} {output_dir} {queue_dir} {cycle}`
 into the configured env, runs the command under a cap (SIGTERM first so a

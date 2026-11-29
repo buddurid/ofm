@@ -1,0 +1,25 @@
+# Optional, and deliberately a file of its own: a generator is a separate
+# project from this one. Pass it with `ofm campaign --generator-config
+# <path>`, or put a [generator] section in the target config if you would
+# rather keep one file.
+#
+# A generator is anything that reads coverage and writes candidate inputs.
+# ofm never imports it — this command line is the whole interface — so an
+# LLM agent, a grammar fuzzer and a shell script plug in identically.
+
+[generator]
+command       = ["./my-generator", "--once"]
+# setup_command = ["./my-generator", "--study-the-target"]   # run once, before cycle 1
+cwd           = "."
+# env_file    = "path/to/.env"      # read with dotenv semantics
+cap_sec       = 780                 # SIGTERM at the cap, SIGKILL 90s later
+report_file   = "cycle_report.json" # JSON the tool writes, relative to the run dir
+output_dir    = "accepted"          # where it leaves inputs, relative to the run dir
+
+# Filled in per cycle: {run_dir} {digest_dir} {corpus_dir} {output_dir}
+# {queue_dir} {cycle}. The same values are always exported as OFM_RUN_DIR,
+# OFM_DIGEST_DIR, OFM_CORPUS_DIR, OFM_OUTPUT_DIR, OFM_QUEUE_DIR and
+# OFM_CYCLE, so a tool that reads those names needs no mapping here at all.
+[generator.env]
+MY_COVERAGE_DIGEST = "{digest_dir}"
+MY_OUTPUT_DIR      = "{output_dir}"

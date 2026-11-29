@@ -301,13 +301,18 @@ def cmd_campaign(args) -> int:
     target = resolve_target(args)
     generator = None
     if not args.no_generator:
-        config = args.config or Target.discover()
-        if config:
-            generator = Generator.from_toml(config)
+        # A generator is a separate project, so its config may be a separate
+        # file. Fall back to a [generator] section in the target config for
+        # anyone who would rather keep one.
+        source = args.generator_config or args.config or Target.discover()
+        if source:
+            generator = Generator.from_toml(source)
         if generator is None:
             raise OfmError(
-                "no [generator] section in the config. Add one, or pass "
-                "--no-generator to run a control arm."
+                "no generator configured. Point --generator-config at a file "
+                "with a [generator] section (see generator.example.toml), add "
+                "that section to the target config, or pass --no-generator to "
+                "run a control arm."
             )
         if args.cap_sec:
             generator.cap_sec = args.cap_sec
@@ -444,6 +449,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run-dir", required=True)
     p.add_argument("--seconds", type=int, default=3600)
     p.add_argument("--cycle-interval", type=int, default=900)
+    p.add_argument("--generator-config",
+                   help="file with a [generator] section (default: the "
+                        "target config, if it has one)")
     p.add_argument("--no-generator", action="store_true",
                    help="control arm: same clock and snapshots, no generator")
     p.add_argument("--cap-sec", type=int,
