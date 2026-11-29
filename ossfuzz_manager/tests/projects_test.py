@@ -5,8 +5,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from ..build.builder import _verify_built
 from ..build.projects import (FUZZ_TARGET_MAGIC, Harness, _from_build_script,
-                              list_fuzzers, list_projects, project_exists)
+                              built_targets, list_fuzzers, list_projects,
+                              project_exists)
 from ..build.provision import choose_fuzzer, default_corpus_dir, write_config
 from ..config import Target
 from ..corpus.ossfuzz import candidate_names
@@ -91,6 +93,29 @@ def main(tmp: Path) -> None:
     else:
         raise AssertionError("an unknown harness should be refused")
     print("  harness choice OK")
+
+    # Verification before a harness is chosen. `ofm setup` must build first
+    # in order to discover harnesses, so the fuzzer is still empty here; a
+    # check for one named binary compared against "" and reported a build
+    # that had produced two working targets as a failure.
+    _verify_built(blank, "coverage")
+    assert [h.name for h in built_targets(blank)] == ["parse_fuzzer"]
+    try:
+        _verify_built(Target.load(discover=False, infra=str(infra),
+                                  project="demo", fuzzer="ghost"), "coverage")
+    except OfmError as exc:
+        assert "It built: parse_fuzzer" in str(exc), exc
+    else:
+        raise AssertionError("a missing named target should be refused")
+    empty = Target.load(discover=False, require_fuzzer=False,
+                        infra=str(infra), project="other")
+    try:
+        _verify_built(empty, "coverage")
+    except OfmError as exc:
+        assert "produced no fuzz targets" in str(exc), exc
+    else:
+        raise AssertionError("a build with no targets should be refused")
+    print("  build verification OK (fuzzer known or not)")
 
     # ClusterFuzz spells some targets with the project as a prefix.
     assert candidate_names("libxml2", "xml") == ["libxml2_xml", "xml"]
