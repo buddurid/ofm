@@ -1,0 +1,109 @@
+# Working on oss-fuzz-manager
+
+Read this before changing code. It records the things that are expensive to
+rediscover — each one cost a wasted fuzzing campaign at least once.
+
+## What this package is
+
+A wrapper around a local oss-fuzz checkout: build the two binaries, run an
+AFL campaign, replay corpora through llvm-cov, and answer questions about the
+result. It is a library first and a CLI second; the CLI is a thin shell over
+functions that return data.
+
+It is **target-agnostic by rule**. No project name, fuzzer name, source path
+or harness detail appears anywhere outside a `Target`. If you find yourself
+writing `libxml2` or `xml` into a module, you are in the wrong place — it
+belongs in `ofm.toml`.
+
+## Layout, and the layering rule
+
+```
+utils/      logging, errors, the ONE docker invoker            layer 0
+config/     Target: what we work on and where its files are    layer 1
+coverage/   digest format, replay, timeline, queries           layer 2
+build/      the two builds and the coverage stash              layer 3
+corpus/     fetch, normalize, minimize                         layer 3
+campaign/   AFL launch, fuzzer_stats, input injection          layer 4
+report/     HTML output                                        layer 5
+cli/        argument parsing                                   layer 6
+```
+
+A package may import its own layer or below, never above.
+`tests/layering_test.py` enforces this and will fail the suite.
+
+This is not taste. The bug that motivated the rule: a second digest writer
+grew inside the tick path because that code could not conveniently call the
+first one. The two drifted, the thin one won, and an agent spent a full hour
+selecting targets from empty lists without a single error being raised.
+
+## Invariants
+
+**One digest writer.** `coverage.digest.build_digest` is the only function
+that may produce a `digest.json`. If you need a different shape, add fields
+to it — do not write a second producer. `Digest.is_rich` exists so a reader
+can refuse a stale file loudly instead of treating "no targets" as "nothing
+left to do".
+
+**Innermost region wins.** When folding llvm-cov regions down to lines, the
+narrowest region covering a line decides it. Every function has an outer
+region spanning its whole body carrying the entry count, so taking a max (or
+any outer count) marks every line of an executed function as covered and
+reports a confident 100% for code that never ran. `tests/digest_test.py`
+pins this.
+
+**Two builds, never one.** The campaign binary is `afl-clang-fast` + ASan
+with an edge bitmap; the measurement binary is plain clang with
+`-fprofile-instr-generate -fcoverage-mapping` and no sanitizer. Both land in
+the same `/out` mount during build, so the coverage build is made first and
+copied aside. Never measure with the AFL build; never fuzz with the coverage
+build.
+
+**Containers write as root.** Anything bind-mounted into docker comes back
+root-owned. Call `utils.docker.chown_to_host` after, or the next step reads
+an empty directory and reports zero inputs rather than a permission error.
+
+**Digest.json is a contract.** Consumers outside this repo read it. Adding a
+field is fine; renaming or removing one is a breaking change, and the golden
+fixture will tell you the moment output shifts.
+
+## Tests
+
+```bash
+python -m ossfuzz_manager.tests          # all suites
+python -m ossfuzz_manager.tests.digest_test
+```
+
+`tests/golden/digest_golden.json` pins the digest output of twelve real
+campaign artifacts by sha256. Those artifacts live outside the repo; the
+cases skip when they are absent, and look under `<repo>/..` or
+`$OFM_GOLDEN_ROOT`. **If a change makes them fail, the change is wrong until
+proven otherwise** — regenerate the fixture only when you intend the format
+to move, and say so in the commit.
+
+Every suite is a plain script with a `main()`. No pytest dependency; the
+runner is `tests/__main__.py`.
+
+## Writing code here
+
+- Explain *why* in comments, not *what*. The non-obvious reasoning is the
+  part worth keeping; the mechanics are readable from the code.
+- Raise `OfmError` with a message that says what to do next. These surface
+  directly to a user who may not know the internals.
+- Prefer returning data over printing it. The CLI prints; the library does
+  not.
+- A function that shells out belongs in `utils/docker.py`. There is one
+  invoker and one image constant on purpose.
+
+## Known-wrong, not yet fixed
+
+- **First-cycle blindness.** In a campaign the coverage snapshot is taken
+  *after* each agent cycle, so cycle 1 has no fresh digest and falls back to
+  whatever static path is configured. The fix is a baseline tick before the
+  first cycle.
+- **Line-to-function attribution.** Mapping replayed line numbers back onto
+  function names has produced at least one "unlocked" claim that the
+  campaign-wide replay contradicted. Treat a per-input replay result as a
+  hint, not proof, until this is nailed down.
+- **Cost-blind acceptance.** Nothing considers how expensive an accepted
+  input is to execute. A seed that triples a target's runtime can cost more
+  throughput than the coverage it adds.

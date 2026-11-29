@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oss-fuzz-manager"
+version = "0.1.0"
+description = "Build, run, measure and compare OSS-Fuzz targets"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ofm = "ossfuzz_manager.cli.main:main"
+
+[tool.setuptools.packages.find]
+include = ["ossfuzz_manager*"]
+
+[tool.setuptools.package-data]
+"ossfuzz_manager.tests" = ["golden/*.json"]
