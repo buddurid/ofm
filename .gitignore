@@ -8,3 +8,9 @@ __pycache__/
 # clone therefore never received, leaving `ofm` unimportable.
 /build/
 /dist/
+
+# Downloaded corpora: large, regenerable with `ofm corpus pull --ossfuzz`,
+# and not source. Keeping them here put 11,563 files in the index.
+# Anchored for the same reason as /build/ -- unanchored it would also hide
+# the ossfuzz_manager/corpus/ package.
+/corpus/
