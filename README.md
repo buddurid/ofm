@@ -56,6 +56,35 @@ ofm digest runs/a/cov              # rebuild digest.json for a report dir
 ofm timeline runs/a/tick_report    # per-tick table (--html for the report)
 ```
 
+Running a campaign with a generator contributing on a timer:
+
+```bash
+ofm campaign --run-dir runs/a --seconds 3600 --cycle-interval 900
+ofm campaign --run-dir runs/b --seconds 3600 --no-generator   # control arm
+```
+
+A generator is anything that reads coverage and writes candidate inputs —
+an LLM agent, a grammar fuzzer, a shell script. ofm never imports it; a
+`[generator]` section in `ofm.toml` is the whole interface:
+
+```toml
+[generator]
+command  = [".venv/bin/python", "-m", "agent.orchestrator", "--sdk", "--once"]
+cwd      = ".."
+env_file = "../agent/.env"
+cap_sec  = 780
+
+[generator.env]
+FUZZ_OSSFUZZ_REPORT_DIR = "{digest_dir}"
+FUZZ_CORPUS_DIR         = "{corpus_dir}"
+FUZZ_ACCEPTED_DIR       = "{output_dir}"
+```
+
+Each cycle ofm minimizes the live queue, fills the `{placeholders}` with
+that cycle's paths, runs the command, and offers whatever appeared in the
+output directory to the running campaign through AFL's `-F`. The same values
+are always exported as `OFM_DIGEST_DIR`, `OFM_CORPUS_DIR` and so on.
+
 Asking a digest questions:
 
 ```bash

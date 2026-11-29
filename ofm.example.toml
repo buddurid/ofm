@@ -1,9 +1,40 @@
-# Example target. Copy this next to your own work and edit the paths.
+# Copy to ofm.toml and edit. Commands find the nearest one by walking up
+# from the working directory.
+
 [target]
-infra        = "../libxml2/oss-fuzz-infra"
+infra        = "../libxml2/oss-fuzz-infra"   # the oss-fuzz checkout
 project      = "libxml2"
 fuzzer       = "xml"
 engine       = "afl"
 sanitizer    = "address"
 architecture = "x86_64"
 language     = "c"
+
+# Optional. Something that reads coverage and writes candidate inputs; `ofm
+# campaign` runs it on a timer and offers whatever it produced to the live
+# queue. ofm never imports it — a command line is the whole interface, so an
+# LLM agent, a grammar fuzzer and a shell script all plug in the same way.
+[generator]
+command       = [".venv/bin/python", "-m", "agent.orchestrator", "--sdk", "--once"]
+setup_command = [".venv/bin/python", "-m", "agent.research"]
+cwd           = ".."
+env_file      = "../agent/.env"
+cap_sec       = 780
+report_file   = "cycle_report.json"
+output_dir    = "accepted"
+
+# {placeholders} are filled in per cycle: run_dir, digest_dir, corpus_dir,
+# output_dir, queue_dir, cycle. The same values are always exported as
+# OFM_DIGEST_DIR, OFM_CORPUS_DIR and so on, so a generator that speaks those
+# names needs no mapping at all.
+[generator.env]
+FUZZ_OSSFUZZ_REPORT_DIR = "{digest_dir}"
+FUZZ_CORPUS_DIR         = "{corpus_dir}"
+FUZZ_ACCEPTED_DIR       = "{output_dir}"
+FUZZ_LIVE_QUEUE_DIRS    = "{queue_dir}"
+FUZZ_STAGING_DIR        = "{run_dir}/staging"
+FUZZ_MEMORY_PATH        = "{run_dir}/agent_memory.json"
+FUZZ_REPORT_PATH        = "{run_dir}/cycle_report.json"
+FUZZ_RESEARCH_PATH      = "{run_dir}/research_notes.json"
+FUZZ_CYCLE_LOG          = "{run_dir}/cycle_steps.log"
+ASAN_OPTIONS            = "detect_leaks=0:symbolize=0"

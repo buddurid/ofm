@@ -14,14 +14,15 @@ from pathlib import Path
 
 from .. import __version__
 from ..build import ensure_builds, status as build_status
-from ..campaign import Campaign, imported_inputs, read_stats
+from ..campaign import (Campaign, Generator, imported_inputs,
+                        read_stats, run_campaign)
 from ..config import Target
 from ..corpus import minimize, pull, stats as corpus_stats
 from ..coverage import (Digest, Snapshot, Timeline, compare_digests,
                         compare_function, count_inputs, digest_report,
                         function_report, line_status, measure, top_dark,
                         top_partial)
-from ..report import render_compare, render_progress
+from ..report import render_compare, render_dashboard, render_progress
 from ..utils import OfmError
 
 TARGET_FLAGS = ("infra", "project", "fuzzer", "engine", "sanitizer",
@@ -295,6 +296,38 @@ def cmd_compare(args) -> int:
     return 0
 
 
+def cmd_campaign(args) -> int:
+    """A campaign with a generator contributing on a timer (or a control arm)."""
+    target = resolve_target(args)
+    generator = None
+    if not args.no_generator:
+        config = args.config or Target.discover()
+        if config:
+            generator = Generator.from_toml(config)
+        if generator is None:
+            raise OfmError(
+                "no [generator] section in the config. Add one, or pass "
+                "--no-generator to run a control arm."
+            )
+        if args.cap_sec:
+            generator.cap_sec = args.cap_sec
+
+    result = run_campaign(
+        target, Path(args.run_dir),
+        seconds=args.seconds, cycle_interval=args.cycle_interval,
+        generator=generator,
+        seeds=Path(args.seeds) if args.seeds else None,
+        foreign_dirs=[Path(p) for p in (args.foreign or [])],
+        container_name=args.container_name,
+        skip_growth_pct=args.skip_growth_pct,
+        warmup=args.warmup, tick=not args.no_tick)
+
+    out = render_dashboard(result, Path(args.run_dir) / "dashboard.html",
+                           title=f"{target.project}/{target.fuzzer} campaign")
+    _print(*result.describe(), f"dashboard   {out}")
+    return 0
+
+
 def cmd_status(args) -> int:
     target = resolve_target(args)
     campaign_out = Path(args.campaign_out) if args.campaign_out else target.campaign_dir
@@ -404,6 +437,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=25)
     p.add_argument("--html")
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("campaign",
+                       help="campaign + generator cycles on a timer")
+    add_target_flags(p)
+    p.add_argument("--run-dir", required=True)
+    p.add_argument("--seconds", type=int, default=3600)
+    p.add_argument("--cycle-interval", type=int, default=900)
+    p.add_argument("--no-generator", action="store_true",
+                   help="control arm: same clock and snapshots, no generator")
+    p.add_argument("--cap-sec", type=int,
+                   help="override the generator's per-cycle cap")
+    p.add_argument("--seeds")
+    p.add_argument("--foreign", action="append")
+    p.add_argument("--container-name", default="ofm_campaign")
+    p.add_argument("--skip-growth-pct", type=float, default=0.0,
+                   help="skip a cycle when coverage grew more than this "
+                        "since the last tick (0 = never skip)")
+    p.add_argument("--warmup", type=int, default=180)
+    p.add_argument("--no-tick", action="store_true")
+    p.set_defaults(func=cmd_campaign)
 
     p = sub.add_parser("status", help="read a running campaign's counters")
     add_target_flags(p)

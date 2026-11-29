@@ -27,9 +27,11 @@ coverage/   digest.py  the one writer + typed reader              layer 2
 build/      builder.py the two builds, the stash, status           layer 3
 corpus/     pull.py    fetch + normalize + dedup                   layer 3
             inspect.py stats, afl-cmin
-campaign/   afl.py     afl-fuzz with -F, fuzzer_stats              layer 4
-            inject.py  offer inputs mid-run, verify what landed
-report/     html.py    progress and comparison reports             layer 5
+report/     html.py    progress, comparison and campaign reports   layer 3
+campaign/   afl.py       afl-fuzz with -F, fuzzer_stats            layer 4
+            inject.py    offer inputs mid-run, verify what landed
+            generator.py the external-tool contract
+            driver.py    the campaign loop
 cli/        main.py    argparse over the library                   layer 6
 ```
 
@@ -99,12 +101,28 @@ runner is `tests/__main__.py`.
 - A function that shells out belongs in `utils/docker.py`. There is one
   invoker and one image constant on purpose.
 
+## The generator contract
+
+`ofm campaign` can hand work to an outside tool on a timer. That tool is
+named by a command line in `ofm.toml` and nothing else — **this package must
+never import a generator.** The moment it does, that generator's
+dependencies become this package's dependencies and a plain campaign stops
+working without it.
+
+Per cycle the loop: minimizes the live queue, resolves the freshest digest,
+fills `{run_dir} {digest_dir} {corpus_dir} {output_dir} {queue_dir} {cycle}`
+into the configured env, runs the command under a cap (SIGTERM first so a
+well-behaved tool can finalize, SIGKILL only if it ignores that), and offers
+whatever appeared in the output directory to AFL through `-F`.
+
+Two rules that exist because of real failures: a stale report file is
+deleted before each run, so a cycle that dies cannot be read as the previous
+cycle's success; and a cycle is skipped entirely when less than half its cap
+remains on the campaign clock, because inputs produced after AFL exits are
+pure waste recorded as work.
+
 ## Known-wrong, not yet fixed
 
-- **First-cycle blindness.** In a campaign the coverage snapshot is taken
-  *after* each agent cycle, so cycle 1 has no fresh digest and falls back to
-  whatever static path is configured. The fix is a baseline tick before the
-  first cycle.
 - **Line-to-function attribution.** Mapping replayed line numbers back onto
   function names has produced at least one "unlocked" claim that the
   campaign-wide replay contradicted. Treat a per-input replay result as a

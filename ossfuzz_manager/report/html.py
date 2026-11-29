@@ -126,3 +126,36 @@ def render_compare(a: Digest, b: Digest, diff: DigestDiff, out: Path,
     out = Path(out)
     out.write_text(_page(title, body))
     return out
+
+
+def render_dashboard(result, out: Path, *, title: str = "Campaign") -> Path:
+    """One row per cycle: what the generator produced and what AFL did with it."""
+    rows = []
+    for record in result.cycles:
+        injected = record.injected
+        cls = "pos" if injected else "zero"
+        rows.append(
+            f"<tr><td>{record.cycle}</td><td>{record.time}</td>"
+            f"<td>{record.status}</td><td>{record.duration_sec:.0f}s</td>"
+            f"<td>{record.accepted if record.accepted is not None else '—'}</td>"
+            f"<td class='{cls}'>{injected}</td>"
+            f"<td>{record.queue if record.queue is not None else '—'}</td>"
+            f"<td>{record.imported_delta if record.imported_delta is not None else '—'}</td>"
+            f"<td>{record.edges_delta if record.edges_delta is not None else '—'}</td>"
+            f"<td class='muted'>{record.summary}</td></tr>"
+        )
+    counters = "  ".join(f"<code>{k}={v}</code>" for k, v in result.stats.items())
+    body = f"""<div class="card">
+ <div><span class="big">{result.injected_total}</span> inputs injected,
+ <b>{len(result.imported)}</b> of them reached the queue</div>
+ <div class="muted">{counters}</div>
+</div>
+<table><thead><tr>
+ <th>cycle</th><th>time</th><th>status</th><th>took</th><th>accepted</th>
+ <th>injected</th><th>queue</th><th>imported Δ</th><th>edges Δ</th><th>summary</th>
+</tr></thead><tbody>
+{''.join(rows)}
+</tbody></table>"""
+    out = Path(out)
+    out.write_text(_page(title, body))
+    return out

@@ -17,8 +17,10 @@ LAYERS = {
     "coverage": 2,
     "build": 3,
     "corpus": 3,
+    # report renders coverage data and nothing else, so it sits below the
+    # campaign loop that updates a progress page while a run is in flight.
+    "report": 3,
     "campaign": 4,
-    "report": 5,
     "cli": 6,
     "tests": 99,   # tests may import anything
 }
