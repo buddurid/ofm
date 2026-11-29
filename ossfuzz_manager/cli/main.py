@@ -14,10 +14,13 @@ import sys
 from pathlib import Path
 
 from .. import __version__
-from ..build import ensure_builds, status as build_status
+from ..build import (Provisioned, default_corpus_dir, ensure_builds,
+                     list_fuzzers, list_projects, setup,
+                     status as build_status)
 from ..campaign import Campaign, imported_inputs, read_stats
 from ..config import Target
-from ..corpus import minimize, pull, stats as corpus_stats
+from ..corpus import (fetch_public_corpus, minimize, pull,
+                      stats as corpus_stats)
 from ..coverage import (Digest, Snapshot, Timeline, compare_digests,
                         compare_function, count_inputs, digest_report,
                         function_report, line_status, measure, top_dark,
@@ -29,10 +32,21 @@ TARGET_FLAGS = ("infra", "project", "fuzzer", "engine", "sanitizer",
                 "architecture", "language")
 
 
-def add_target_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--config", help="path to ofm.toml (default: nearest)")
+HELP_FOR = {
+    "project": "project in the oss-fuzz checkout",
+    "fuzzer": "harness within the project",
+}
+
+
+def add_target_flags(parser: argparse.ArgumentParser,
+                     visible: tuple[str, ...] = ()) -> None:
+    """Target overrides. Most are plumbing; `visible` ones get real help."""
+    parser.add_argument("--config", help="path to ofm.toml "
+                                         "(default: $OFM_CONFIG or nearest)")
     for flag in TARGET_FLAGS:
-        parser.add_argument(f"--{flag}", help=argparse.SUPPRESS)
+        parser.add_argument(
+            f"--{flag}",
+            help=HELP_FOR[flag] if flag in visible else argparse.SUPPRESS)
 
 
 def resolve_target(args) -> Target:
@@ -67,8 +81,82 @@ def cmd_build(args) -> int:
     return 0 if result.ready else 1
 
 
+def cmd_projects(args) -> int:
+    """What this oss-fuzz checkout can build."""
+    target = Target.load(args.config, require_fuzzer=False)
+    names = list_projects(target.infra, args.search)
+    if not names:
+        _print(f"no project matches {args.search!r}")
+        return 1
+    shown = names[:args.limit]
+    for name in shown:
+        _print(f"  {name}")
+    _print("", f"{len(shown)} shown of {len(names)} matching"
+               + ("" if args.search else f" ({len(names)} in the checkout)"))
+    return 0
+
+
+def cmd_fuzzers(args) -> int:
+    """The harnesses a project has, and whether they are built."""
+    target = Target.load(args.config, require_fuzzer=False,
+                         project=args.project)
+    harnesses = list_fuzzers(target, project=args.project or target.project)
+    project = args.project or target.project
+    if not harnesses:
+        _print(
+            f"{project} is not built here, and its harness names cannot be "
+            "read off disk.",
+            "",
+            "  Many projects keep their build script upstream, so the only "
+            "way to know is to build:",
+            f"    ofm setup {project} --skip-corpus",
+            "",
+            "  After that this command lists them from the built output.")
+        return 1
+    built = [h for h in harnesses if h.built]
+    for harness in harnesses:
+        _print("  " + harness.describe())
+    if not built:
+        _print("", "  (not built yet — names inferred from build.sh, "
+                   "treat as a hint)")
+    return 0
+
+
+def cmd_setup(args) -> int:
+    """From a project name to something ready to fuzz."""
+    # Read the config as it stands BEFORE applying the project override, so
+    # we can tell whether the configured fuzzer belongs to the project being
+    # set up. Carrying a fuzzer across projects names a harness that usually
+    # does not exist there -- and silently fuzzes the wrong thing when it does.
+    configured = Target.load(args.config, require_fuzzer=False)
+    project = args.project_arg or args.project or configured.project
+    fuzzer = args.fuzzer or (configured.fuzzer
+                             if project == configured.project else "")
+    if not project:
+        raise OfmError("name a project: `ofm setup <project>`")
+    target = Target(infra=configured.infra, project=project, fuzzer=fuzzer,
+                    engine=configured.engine, sanitizer=configured.sanitizer,
+                    architecture=configured.architecture,
+                    language=configured.language)
+    result: Provisioned = setup(
+        target,
+        corpus_dir=Path(args.corpus_dir) if args.corpus_dir else None,
+        skip_build=args.skip_build, skip_corpus=args.skip_corpus,
+        force_build=args.force_build,
+        config_path=Path(args.write_config) if args.write_config else None)
+    _print(*result.describe(), *result.next_steps())
+    return 0
+
+
 def cmd_corpus(args) -> int:
     if args.corpus_cmd == "pull":
+        if args.ossfuzz:
+            target = resolve_target(args)
+            result = fetch_public_corpus(target.project, target.fuzzer,
+                                         Path(args.out),
+                                         max_size=args.max_size)
+            _print(result.describe())
+            return 0
         result = pull(Path(args.out), url=args.url, gcloud=args.gcloud,
                       source=Path(args.source) if args.source else None,
                       keep_crashes=args.keep_crashes, max_size=args.max_size)
@@ -323,6 +411,28 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser("projects", help="list projects in the oss-fuzz checkout")
+    add_target_flags(p)
+    p.add_argument("--search", help="substring filter")
+    p.add_argument("--limit", type=int, default=50)
+    p.set_defaults(func=cmd_projects)
+
+    p = sub.add_parser("fuzzers", help="list a project's harnesses")
+    add_target_flags(p, visible=("project",))
+    p.set_defaults(func=cmd_fuzzers)
+
+    p = sub.add_parser("setup",
+                       help="build a project and fetch its public corpus")
+    add_target_flags(p, visible=("fuzzer",))
+    p.add_argument("project_arg", nargs="?", metavar="PROJECT",
+                   help="project to set up (default: the configured one)")
+    p.add_argument("--corpus-dir")
+    p.add_argument("--skip-build", action="store_true")
+    p.add_argument("--skip-corpus", action="store_true")
+    p.add_argument("--force-build", action="store_true")
+    p.add_argument("--write-config", help="write an ofm.toml for this target")
+    p.set_defaults(func=cmd_setup)
+
     p = sub.add_parser("build", help="build the campaign and coverage binaries")
     add_target_flags(p)
     p.add_argument("--only", choices=["coverage", "campaign"])
@@ -339,6 +449,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--from", dest="source")
     q.add_argument("--keep-crashes", action="store_true")
     q.add_argument("--max-size", type=int, default=1 << 20)
+    q.add_argument("--ossfuzz", action="store_true",
+                   help="fetch the configured target's public OSS-Fuzz corpus")
     q = csub.add_parser("stats")
     q.add_argument("dir")
     q = csub.add_parser("min")

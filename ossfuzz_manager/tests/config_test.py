@@ -69,7 +69,20 @@ def main(tmp: Path) -> None:
         assert found is not None and found.name == "ofm.toml"
     finally:
         _os.chdir(cwd)
-    print("  discovery opt-out OK")
+    # Ambient configuration must not reach a caller that opted out: this
+    # suite failed exactly once, because a shell had OFM_CONFIG exported.
+    os.environ["OFM_CONFIG"] = str(tmp / "ofm.toml")
+    try:
+        try:
+            Target.load(discover=False, infra=str(infra), project="demo")
+        except OfmError as exc:
+            assert "fuzzer" in str(exc), exc
+        else:
+            raise AssertionError("OFM_CONFIG leaked past discover=False")
+        assert Target.load().fuzzer == "demo_fuzzer"      # honoured when not opted out
+    finally:
+        del os.environ["OFM_CONFIG"]
+    print("  discovery opt-out OK (OFM_CONFIG included)")
 
     print("\nCONFIG TEST PASSED")
 

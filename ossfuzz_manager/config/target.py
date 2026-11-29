@@ -40,7 +40,7 @@ class Target:
 
     @classmethod
     def load(cls, path: str | Path | None = None, *, discover: bool = True,
-             **overrides) -> "Target":
+             require_fuzzer: bool = True, **overrides) -> "Target":
         """TOML (or discovered TOML) <- environment <- explicit overrides.
 
         `discover=False` turns off the walk up the directory tree. A caller
@@ -50,8 +50,11 @@ class Target:
         """
         data: dict = {}
         # OFM_CONFIG lets a workspace point at a config inside a project
-        # without keeping a copy of it at the workspace root.
-        env_path = os.environ.get(_ENV_PREFIX + "CONFIG")
+        # without keeping a copy of it at the workspace root. Like the walk
+        # up the tree it is *ambient* configuration, so discover=False turns
+        # it off too: a caller that states the whole target must not pick up
+        # a file it never named.
+        env_path = os.environ.get(_ENV_PREFIX + "CONFIG") if discover else None
         toml_path = (Path(path) if path
                      else Path(env_path) if env_path
                      else (cls.discover() if discover else None))
@@ -60,7 +63,8 @@ class Target:
         data.update(cls._from_env())
         data.update({k: v for k, v in overrides.items() if v not in (None, "")})
 
-        missing = [f for f in ("infra", "project", "fuzzer") if not data.get(f)]
+        required = ("infra", "project", "fuzzer") if require_fuzzer else ("infra",)
+        missing = [f for f in required if not data.get(f)]
         if missing:
             raise OfmError(
                 "target is underspecified: missing " + ", ".join(missing)
@@ -68,6 +72,9 @@ class Target:
                 "environment variables, or as flags."
             )
         known = {k: v for k, v in data.items() if k in _FIELDS}
+        # Discovery commands run before a harness has been chosen.
+        known.setdefault("project", "")
+        known.setdefault("fuzzer", "")
         known["infra"] = Path(known["infra"]).expanduser().resolve()
         target = cls(**known)
         target.validate()

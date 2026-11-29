@@ -39,21 +39,33 @@ also be overridden by an `OFM_*` variable or a flag, and
 
 ## Use it
 
+Start from a project name and let it do the rest:
+
 ```bash
-ofm build                          # coverage build (stashed) + campaign build
+ofm projects --search png          # what this checkout can build
+ofm setup libpng                   # build both binaries, fetch the public corpus
+ofm fuzzers                        # the harnesses it found
+```
+
+`ofm setup` builds the coverage binary, stashes it, builds the campaign
+binary, lists the project's harnesses, and downloads that target's public
+OSS-Fuzz corpus over plain HTTPS — no gcloud login. A project with several
+harnesses asks you to pick one with `--fuzzer`; `--write-config` leaves an
+`ofm.toml` behind.
+
+Then the rest:
+
+```bash
 ofm build --status                 # what is on disk, built when
+ofm corpus stats corpus/libpng_libpng_read_fuzzer
+ofm corpus min  corpus/... --out corpus/min
 
-ofm corpus pull --gcloud gs://...  # or --url ZIP, or --from DIR
-ofm corpus stats seeds/
-ofm corpus min seeds/ --out seeds_min/
-
-ofm run --run-dir runs/a --seconds 3600 --tick 900 \
-        --foreign corpus/pulled    # resume from a corpus, snapshot every 15 min
-ofm status --inject-dir runs/a/inject
+ofm run --run-dir runs/a --seconds 3600 --tick 900 --foreign corpus/...
+ofm status --campaign-out runs/a/afl_out
 
 ofm coverage --corpus runs/a/afl_out/main/queue --report-dir runs/a/cov
-ofm digest runs/a/cov              # rebuild digest.json for a report dir
-ofm timeline runs/a/tick_report    # per-tick table (--html for the report)
+ofm digest runs/a/cov
+ofm timeline runs/a/tick_report
 ```
 
 `ofm run` fuzzes and snapshots; it does not decide when anything else

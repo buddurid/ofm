@@ -1,0 +1,121 @@
+"""Discovering projects and harnesses, and naming public corpora."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from ..build.projects import (FUZZ_TARGET_MAGIC, Harness, _from_build_script,
+                              list_fuzzers, list_projects, project_exists)
+from ..build.provision import choose_fuzzer, default_corpus_dir, write_config
+from ..config import Target
+from ..corpus.ossfuzz import candidate_names
+from ..utils import OfmError
+
+
+def _checkout(root: Path) -> Path:
+    """A miniature oss-fuzz checkout with two projects, one of them built."""
+    infra = root / "oss-fuzz"
+    (infra / "infra").mkdir(parents=True)
+    (infra / "infra" / "helper.py").write_text("# stand-in\n")
+    for name in ("demo", "other"):
+        (infra / "projects" / name).mkdir(parents=True)
+    (infra / "projects" / "demo" / "build.sh").write_text(
+        "#!/bin/bash\n"
+        "$CC $CFLAGS parse.c -o $OUT/parse_fuzzer $LIB_FUZZING_ENGINE\n"
+        "cp seeds.zip $OUT/parse_fuzzer_seed_corpus.zip\n"
+        "for b in $OUT/$name; do echo skip; done\n"
+    )
+
+    out = infra / "build" / "out" / "demo"
+    out.mkdir(parents=True)
+    # A real target: executable, carries the libFuzzer entry point.
+    target = out / "parse_fuzzer"
+    target.write_bytes(b"\x7fELF" + b"\x00" * 64 + FUZZ_TARGET_MAGIC + b"\x00" * 16)
+    target.chmod(0o755)
+    (out / "parse_fuzzer.dict").write_text("kw=\"a\"\n")
+    # Things that live beside it and are not targets.
+    lib = out / "libthing.so"
+    lib.write_bytes(b"\x7fELF" + FUZZ_TARGET_MAGIC)
+    lib.chmod(0o755)
+    tool = out / "afl-fuzz"
+    tool.write_bytes(b"\x7fELF" + FUZZ_TARGET_MAGIC)
+    tool.chmod(0o755)
+    helper = out / "helper"           # executable, but not a fuzz target
+    helper.write_bytes(b"\x7fELF" + b"\x00" * 32)
+    helper.chmod(0o755)
+    return infra
+
+
+def main(tmp: Path) -> None:
+    infra = _checkout(tmp)
+    target = Target.load(discover=False, infra=str(infra),
+                         project="demo", fuzzer="parse_fuzzer")
+
+    assert list_projects(infra) == ["demo", "other"]
+    assert list_projects(infra, "oth") == ["other"]
+    assert project_exists(infra, "demo") and not project_exists(infra, "nope")
+    print("  project listing OK")
+
+    harnesses = list_fuzzers(target)
+    assert [h.name for h in harnesses] == ["parse_fuzzer"], harnesses
+    assert harnesses[0].built and harnesses[0].dictionary
+    print("  harness detection OK (shared libs and afl tools excluded)")
+
+    # An unbuilt project falls back to the build script, as a labelled guess.
+    guessed = _from_build_script(infra, "demo")
+    assert "parse_fuzzer" in guessed, guessed
+    assert not any(g.startswith("$") for g in guessed), guessed
+    unbuilt = Target.load(discover=False, infra=str(infra),
+                          project="other", fuzzer="x")
+    assert list_fuzzers(unbuilt) == [], "no build.sh means no guess"
+    print("  build-script fallback OK")
+
+    # Choosing a harness
+    assert choose_fuzzer(target, harnesses) == "parse_fuzzer"
+    blank = Target.load(discover=False, require_fuzzer=False,
+                        infra=str(infra), project="demo")
+    assert choose_fuzzer(blank, harnesses) == "parse_fuzzer"   # only one
+    many = harnesses + [Harness(name="other_fuzzer", built=True)]
+    try:
+        choose_fuzzer(blank, many)
+    except OfmError as exc:
+        assert "Pass --fuzzer" in str(exc), exc
+    else:
+        raise AssertionError("an ambiguous choice should be handed back")
+    try:
+        choose_fuzzer(Target.load(discover=False, infra=str(infra),
+                                  project="demo", fuzzer="ghost"), harnesses)
+    except OfmError as exc:
+        assert "no harness named" in str(exc), exc
+    else:
+        raise AssertionError("an unknown harness should be refused")
+    print("  harness choice OK")
+
+    # ClusterFuzz spells some targets with the project as a prefix.
+    assert candidate_names("libxml2", "xml") == ["libxml2_xml", "xml"]
+    assert candidate_names("libpng", "libpng_read_fuzzer") == ["libpng_read_fuzzer"]
+    print("  corpus name candidates OK")
+
+    assert default_corpus_dir(target) == Path("corpus/demo_parse_fuzzer")
+
+    nested = tmp / "cfg"
+    nested.mkdir()
+    written = write_config(target, nested / "ofm.toml")
+    text = written.read_text()
+    # The checkout is not below the config dir, so the path is absolute
+    # rather than a chain of `..` that merely happens to resolve.
+    assert f'infra        = "{infra}"' in text, text
+    assert 'fuzzer       = "parse_fuzzer"' in text
+    reloaded = Target.load(written)
+    assert reloaded.project == "demo" and reloaded.fuzzer == "parse_fuzzer"
+    print("  config round-trip OK")
+
+    print("\nPROJECTS TEST PASSED")
+
+
+if __name__ == "__main__":
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        main(Path(td))

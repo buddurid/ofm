@@ -6,7 +6,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import config_test, digest_test, layering_test, query_test
+from . import (config_test, digest_test, layering_test,
+               projects_test, query_test)
 
 
 def main() -> int:
@@ -32,6 +33,14 @@ def main() -> int:
             query_test.main(Path(td))
     except Exception as exc:                       # noqa: BLE001
         failures.append(("query", exc))
+        print(f"  FAILED: {exc}")
+
+    print("\n=== projects ===")
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            projects_test.main(Path(td))
+    except Exception as exc:                       # noqa: BLE001
+        failures.append(("projects", exc))
         print(f"  FAILED: {exc}")
 
     print("\n=== layering ===")
