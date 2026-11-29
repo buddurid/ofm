@@ -149,11 +149,22 @@ def symbol_prefixes(target: Target, functions: list[str] | None = None,
 
 @dataclass
 class ResolvedTarget:
-    """Everything a consumer needs that is not simply the project name."""
+    """Everything a consumer needs that is not simply the project name.
+
+    `campaign_cmd` is the binary plus the AFL "@@" placeholder, and it exists
+    so that no consumer has to decide how this target is fed. OSS-Fuzz
+    guarantees every target in $OUT is a libFuzzer-style harness, and both
+    libFuzzer's driver and aflpp_driver take the input as a file path in
+    argv -- never on stdin. Handing out a bare binary path invites a caller
+    to build the command itself and omit the placeholder, at which point
+    afl-showmap and afl-cmin silently pipe to a stdin nobody reads: every
+    input then times out and reports no coverage at all.
+    """
 
     project: str
     fuzzer: str
     campaign_binary: Path
+    campaign_cmd: str
     coverage_binary: Path
     campaign_dir: Path
     coverage_dir: Path
@@ -166,6 +177,7 @@ class ResolvedTarget:
             "project": self.project,
             "fuzzer": self.fuzzer,
             "campaign_binary": str(self.campaign_binary),
+            "campaign_cmd": self.campaign_cmd,
             "coverage_binary": str(self.coverage_binary),
             "campaign_dir": str(self.campaign_dir),
             "coverage_dir": str(self.coverage_dir),
@@ -187,6 +199,7 @@ def resolve(target: Target, functions: list[str] | None = None) -> ResolvedTarge
         project=target.project,
         fuzzer=target.fuzzer,
         campaign_binary=target.out_dir / target.fuzzer,
+        campaign_cmd=f"{target.out_dir / target.fuzzer} @@",
         coverage_binary=target.coverage_binary,
         campaign_dir=target.out_dir,
         coverage_dir=target.coverage_dir,
