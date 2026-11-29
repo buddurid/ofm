@@ -101,32 +101,19 @@ runner is `tests/__main__.py`.
 - A function that shells out belongs in `utils/docker.py`. There is one
   invoker and one image constant on purpose.
 
-## The generator contract
+## Scope: this package does not orchestrate
 
-`ofm campaign` can hand work to an outside tool on a timer. That tool is
-named by a command line in `ofm.toml` and nothing else — **this package must
-never import a generator.** The moment it does, that generator's
-dependencies become this package's dependencies and a plain campaign stops
-working without it.
+It builds, fuzzes, measures and compares. It does not decide *when* to do
+those things in relation to anything else. A campaign that interleaves
+fuzzing with some other input generator is orchestration, and it belongs to
+the orchestrator, which imports this package as a library.
 
-A generator is a **separate project**, so its configuration is a separate
-file, passed with `--generator-config`. Nothing shipped in this repo may
-name a particular generator: `ofm.example.toml` describes a target and
-nothing else, and `generator.example.toml` uses placeholder commands. The
-file that wires a real pair together belongs to the workspace, not to either
-repository.
-
-Per cycle the loop: minimizes the live queue, resolves the freshest digest,
-fills `{run_dir} {digest_dir} {corpus_dir} {output_dir} {queue_dir} {cycle}`
-into the configured env, runs the command under a cap (SIGTERM first so a
-well-behaved tool can finalize, SIGKILL only if it ignores that), and offers
-whatever appeared in the output directory to AFL through `-F`.
-
-Two rules that exist because of real failures: a stale report file is
-deleted before each run, so a cycle that dies cannot be read as the previous
-cycle's success; and a cycle is skipped entirely when less than half its cap
-remains on the campaign clock, because inputs produced after AFL exits are
-pure waste recorded as work.
+The rule that falls out of that, and the one worth defending: **nothing
+here may import, name or assume a particular generator.** `campaign/afl.py`
+runs AFL with `-F` directories and `campaign/inject.py` offers inputs into
+one; who produces those inputs is none of this package's business. The
+moment that changes, a plain `ofm run` acquires the dependencies of
+somebody's LLM agent.
 
 ## Known-wrong, not yet fixed
 

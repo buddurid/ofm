@@ -56,27 +56,23 @@ ofm digest runs/a/cov              # rebuild digest.json for a report dir
 ofm timeline runs/a/tick_report    # per-tick table (--html for the report)
 ```
 
-Running a campaign with a generator contributing on a timer:
+`ofm run` fuzzes and snapshots; it does not decide when anything else
+should happen. Orchestration — interleaving a campaign with some other tool
+that generates inputs — belongs to whatever is doing the orchestrating, and
+it drives this package as a library:
 
-```bash
-ofm campaign --run-dir runs/a --seconds 3600 --cycle-interval 900 \
-             --generator-config generator.toml
-ofm campaign --run-dir runs/b --seconds 3600 --no-generator   # control arm
+```python
+from ossfuzz_manager import Target
+from ossfuzz_manager.campaign import Campaign, Injector
+from ossfuzz_manager.coverage import Timeline, measure
+
+with Campaign(target=Target.load(), ...).start() as campaign:
+    digest = measure(target, campaign.queue_dir(), tick_dir)
+    ...                                  # decide something
+    Injector(inject_dir).inject_bytes(my_input)   # AFL imports it mid-run
 ```
 
-A generator is anything that reads coverage and writes candidate inputs —
-an LLM agent, a grammar fuzzer, a shell script. It is a separate project, so
-it gets a config file of its own (`generator.example.toml`); ofm never
-imports it and does not know it exists until that file is passed.
-
-Each cycle ofm minimizes the live queue, fills `{run_dir} {digest_dir}
-{corpus_dir} {output_dir} {queue_dir} {cycle}` into the configured
-environment, runs the command under a cap, and offers whatever appeared in
-the output directory to the running campaign through AFL's `-F`. The same
-values are always exported as `OFM_DIGEST_DIR`, `OFM_CORPUS_DIR` and so on,
-so a tool that reads those needs no mapping at all.
-
-Asking a digest questions:
+Asking a digest questions:Asking a digest questions:
 
 ```bash
 ofm query --digest runs/a/tick_003 --totals
