@@ -10,7 +10,9 @@ from ..build.projects import (FUZZ_TARGET_MAGIC, Harness, _from_build_script,
                               built_targets, list_fuzzers, list_projects,
                               project_exists)
 from ..build.provision import choose_fuzzer, default_corpus_dir, write_config
+from ..build.sources import resolve
 from ..config import Target
+from ..corpus.inspect import cmin_argv
 from ..corpus.ossfuzz import candidate_names
 from ..utils import OfmError
 
@@ -135,6 +137,17 @@ def main(tmp: Path) -> None:
     reloaded = Target.load(written)
     assert reloaded.project == "demo" and reloaded.fuzzer == "parse_fuzzer"
     print("  config round-trip OK")
+
+    # How a target is fed is ofm's knowledge, not a caller's guess. Every
+    # OSS-Fuzz target is a libFuzzer-style harness and takes its input as a
+    # file path in argv; a command assembled without "@@" silently pipes to
+    # a stdin nobody reads, and every tool downstream then measures nothing.
+    resolved = resolve(target)
+    assert resolved.campaign_cmd.split()[-1] == "@@", resolved.campaign_cmd
+    assert resolved.campaign_cmd.startswith(str(resolved.campaign_binary))
+    script = cmin_argv(target)[-1]
+    assert f"/out/{target.fuzzer} @@" in script, script
+    print("  target command carries the @@ placeholder OK")
 
     print("\nPROJECTS TEST PASSED")
 
