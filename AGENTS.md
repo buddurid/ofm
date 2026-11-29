@@ -115,6 +115,35 @@ one; who produces those inputs is none of this package's business. The
 moment that changes, a plain `ofm run` acquires the dependencies of
 somebody's LLM agent.
 
+## No-signal is an error, never a result
+
+Every OSS-Fuzz target is a libFuzzer-style harness and takes its input as a
+**file path in argv**. Nothing here may hand a caller a bare binary path and
+leave it to assemble the command: `resolve()` returns `campaign_cmd`, with
+the `@@` placeholder already in it, and `cmin_argv()` carries it too. A
+command built without `@@` pipes every input to a stdin the harness never
+reads — afl-showmap then times out at 5s apiece and returns empty maps, and
+afl-cmin reports "no instrumentation output detected".
+
+That failure is invisible in the numbers, so the placeholder alone is not
+the safeguard. The safeguard is that **a tool which measures nothing must
+raise**: `minimize()` refuses to return when a non-empty corpus reduces to
+zero inputs, whatever the exit code said. A corpus with coverage cannot
+minimize to the empty set, so that outcome only ever means a configuration
+error — wrong build, uninstrumented binary, input never delivered.
+
+Keep both properties. They cost one campaign to learn: three cycles of
+thirteen minutes each measuring nothing, reported as zeroes.
+
+Two related traps, both of which this code has hit:
+
+- **Never pipe a command whose status you check.** A shell pipeline reports
+  the *last* command's status, so `afl-cmin ... | tail -5` handed
+  `run(check=True)` tail's `rc=0`. `cmin_argv()` ends with `exit $rc`.
+- **afl-cmin refuses an output directory that already exists**, even an
+  empty one, and a docker `-v` mount always creates its target. It writes
+  into a subdirectory it makes itself; results are moved up afterwards.
+
 ## Known-wrong, not yet fixed
 
 - **Line-to-function attribution.** Mapping replayed line numbers back onto
