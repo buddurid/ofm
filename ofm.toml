@@ -1,7 +1,7 @@
 # The target this checkout works on. Paths are relative to this file.
 
 [target]
-infra        = "../libxml2/oss-fuzz-infra"
+infra        = "../oss-fuzz-infra"
 project      = "libxml2"
 fuzzer       = "xml"
 engine       = "afl"

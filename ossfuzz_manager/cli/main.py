@@ -443,6 +443,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("corpus", help="fetch, inspect and minimize corpora")
     csub = p.add_subparsers(dest="corpus_cmd", required=True)
     q = csub.add_parser("pull")
+    # --ossfuzz resolves a target to know which public corpus to fetch, so
+    # this subcommand needs the target flags like any other.
+    add_target_flags(q, visible=("project", "fuzzer"))
     q.add_argument("--out", required=True)
     q.add_argument("--url")
     q.add_argument("--gcloud")
