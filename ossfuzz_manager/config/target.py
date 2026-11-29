@@ -49,7 +49,12 @@ class Target:
         directory it never looked in.
         """
         data: dict = {}
-        toml_path = Path(path) if path else (cls.discover() if discover else None)
+        # OFM_CONFIG lets a workspace point at a config inside a project
+        # without keeping a copy of it at the workspace root.
+        env_path = os.environ.get(_ENV_PREFIX + "CONFIG")
+        toml_path = (Path(path) if path
+                     else Path(env_path) if env_path
+                     else (cls.discover() if discover else None))
         if toml_path is not None:
             data.update(cls._from_toml(toml_path))
         data.update(cls._from_env())

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -304,7 +305,9 @@ def cmd_campaign(args) -> int:
         # A generator is a separate project, so its config may be a separate
         # file. Fall back to a [generator] section in the target config for
         # anyone who would rather keep one.
-        source = args.generator_config or args.config or Target.discover()
+        source = (args.generator_config
+                  or os.environ.get("OFM_GENERATOR_CONFIG")
+                  or args.config or Target.discover())
         if source:
             generator = Generator.from_toml(source)
         if generator is None:

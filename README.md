@@ -19,23 +19,23 @@ Needs Python 3.11+, docker, and a local oss-fuzz checkout.
 
 ## Configure a target
 
-One file per target. Copy `ofm.example.toml` to `ofm.toml` and edit:
+`ofm.toml` lives in this project, next to the code that reads it. Copy
+`ofm.example.toml` and edit; paths inside are relative to the file:
 
 ```toml
 [target]
-infra        = "../libxml2/oss-fuzz-infra"   # path to the oss-fuzz checkout
-project      = "libxml2"
-fuzzer       = "xml"
+infra        = "../oss-fuzz"   # a local oss-fuzz checkout
+project      = "myproject"
+fuzzer       = "myfuzzer"
 engine       = "afl"
 sanitizer    = "address"
-architecture = "x86_64"
-language     = "c"
 ```
 
-Commands find the nearest `ofm.toml` by walking up from the working
-directory. Any setting can be overridden by an `OFM_*` environment variable
-or a flag, and `Target.load(discover=False)` turns discovery off entirely.
-Nothing else in the package names a project or a fuzzer.
+Commands take `--config`, read `OFM_CONFIG`, or find the nearest `ofm.toml`
+by walking up from the working directory — so a shell anywhere can
+`export OFM_CONFIG=/path/to/oss-fuzz-manager/ofm.toml` once. Any setting can
+also be overridden by an `OFM_*` variable or a flag, and
+`Target.load(discover=False)` turns the walk off entirely.
 
 ## Use it
 

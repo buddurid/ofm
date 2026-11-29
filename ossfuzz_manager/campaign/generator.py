@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,7 +27,7 @@ from ..utils import OfmError, load_env_file, log
 #: needs to find its way around is expressed here, so nothing has to be
 #: hard-coded on either side.
 PLACEHOLDERS = ("run_dir", "digest_dir", "corpus_dir", "output_dir",
-                "queue_dir", "cycle")
+                "queue_dir", "cycle", "python")
 
 
 @dataclass
@@ -106,6 +107,7 @@ class Generator:
         Order matters: values computed for this cycle must win over a stale
         copy of the same name in the file or the ambient environment.
         """
+        context = {"python": sys.executable, **context}
         env = dict(os.environ)
         if self.env_file:
             env.update(load_env_file(self.env_file))
@@ -121,6 +123,26 @@ class Generator:
             env[f"OFM_{key.upper()}"] = str(context.get(key, ""))
         return env
 
+    def resolve(self, argv: list[str], context: dict) -> list[str]:
+        """Fill {placeholders} in a command line.
+
+        {python} is the interpreter ofm itself is running under, which is
+        how a generator written in Python finds the environment its
+        dependencies are installed in without a hard-coded path to someone's
+        virtualenv.
+        """
+        context = {"python": sys.executable, **context}
+        out = []
+        for arg in argv:
+            try:
+                out.append(str(arg).format(**context))
+            except KeyError as exc:
+                raise OfmError(
+                    f"generator command {arg!r} uses unknown placeholder "
+                    f"{exc}; known: {', '.join(PLACEHOLDERS)}"
+                ) from exc
+        return out
+
     def run(self, cycle: int, run_dir: Path, context: dict) -> GeneratorResult:
         run_dir = Path(run_dir)
         log_path = run_dir / f"generator_cycle_{cycle:02d}.log"
@@ -133,7 +155,7 @@ class Generator:
         started = time.time()
         timed_out = False
         proc = subprocess.Popen(
-            self.command, cwd=self.cwd, env=env,
+            self.resolve(self.command, context), cwd=self.cwd, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             out, err = proc.communicate(timeout=self.cap_sec)
@@ -170,7 +192,7 @@ class Generator:
         env = self.build_env(context)
         try:
             proc = subprocess.run(
-                self.setup_command, cwd=self.cwd, env=env,
+                self.resolve(self.setup_command, context), cwd=self.cwd, env=env,
                 capture_output=True, text=True, timeout=self.setup_cap_sec)
         except subprocess.TimeoutExpired:
             log("generator setup timed out; continuing without it")
