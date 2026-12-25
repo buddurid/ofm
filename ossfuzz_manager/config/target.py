@@ -165,15 +165,46 @@ class Target:
     def has_coverage_build(self) -> bool:
         return self.coverage_binary.is_file()
 
+    def builder_tag(self) -> str | None:
+        """The base-builder tag this project's Dockerfile builds FROM.
+
+        None when it uses the default. Read from the checkout rather than
+        guessed, because it is the project that decides.
+        """
+        dockerfile = self.infra / "projects" / self.project / "Dockerfile"
+        try:
+            text = dockerfile.read_text()
+        except OSError:
+            return None
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.upper().startswith("FROM "):
+                continue
+            image = line.split()[1]
+            if "base-builder" in image and ":" in image:
+                tag = image.rsplit(":", 1)[1]
+                return None if tag == "latest" else tag
+        return None
+
     def image_or_base_runner(self) -> str:
         """Image to run this target's own binaries in.
 
-        base-runner carries the AFL tools that the build copied into /out
-        plus the right loader; there is no project-specific runtime image.
+        base-runner carries the AFL tools the build copied into /out plus a
+        loader -- but only when its Ubuntu release matches the one the
+        project was BUILT on. A project whose Dockerfile says
+        `base-builder:ubuntu-24-04` links against glibc 2.39, and none of
+        its binaries will start in the 20.04 runner.
+
+        Neither failure names the cause, which is why this is worth doing
+        properly. afl-cmin reads an empty map size from a target that never
+        started and dies on `int(b'')`; the coverage replay reports
+        "GLIBC_2.38 not found" and then "no .profdata" as though the corpus
+        were at fault. Both look like a broken corpus, not a wrong image.
         """
         from ..utils.docker import BASE_RUNNER
 
-        return BASE_RUNNER
+        tag = self.builder_tag()
+        return f"{BASE_RUNNER}:{tag}" if tag else BASE_RUNNER
 
     def as_dict(self) -> dict:
         data = asdict(self)

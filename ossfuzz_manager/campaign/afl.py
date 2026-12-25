@@ -20,7 +20,7 @@ from pathlib import Path
 
 from ..config import Target
 from ..utils import OfmError, log
-from ..utils.docker import BASE_RUNNER, Mount, chown_to_host
+from ..utils.docker import Mount, chown_to_host
 
 #: AFL needs its calibration pass to settle before `fuzzer_stats` means
 #: anything. Reading it earlier reports absurd exec rates and an empty queue.
@@ -120,7 +120,7 @@ class Campaign:
             f"-t {self.timeout_ms} {dict_arg}"
             f"-V {self.seconds} -- /out/{self.target.fuzzer}"
         )
-        cmd += [BASE_RUNNER, "bash", "-c", inner]
+        cmd += [self.target.image_or_base_runner(), "bash", "-c", inner]
         return cmd
 
     def start(self, *, warmup: int = WARMUP_SEC) -> "Campaign":

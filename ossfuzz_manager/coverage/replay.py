@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ..config import Target
 from ..utils import OfmError, log
-from ..utils.docker import BASE_RUNNER, Mount, chown_to_host, run
+from ..utils.docker import Mount, chown_to_host, run
 from .digest import Digest, build_digest
 
 #: Replaying a large corpus through an instrumented build is slow; this is a
@@ -43,7 +43,7 @@ def replay_corpus(target: Target, corpus_dir: Path, report_dir: Path,
 
     log(f"replaying {corpus_dir} through the coverage build")
     run(
-        BASE_RUNNER,
+        target.image_or_base_runner(),
         ["coverage", target.fuzzer],
         env={
             # The coverage script is written for libFuzzer's driver; the AFL
@@ -90,7 +90,7 @@ def export_functions(target: Target, report_dir: Path) -> Path:
         f"-object=/out/{target.fuzzer} $shared > /coverage_report/functions_export.json"
     )
     run(
-        BASE_RUNNER,
+        target.image_or_base_runner(),
         ["bash", "-c", inner],
         mounts=[Mount(target.coverage_dir, "/out"),
                 Mount(report_dir, "/coverage_report")],

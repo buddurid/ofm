@@ -1,0 +1,10 @@
+# Written by `ofm setup`. Paths are relative to this file.
+
+[target]
+infra        = "/home/buddurid/Desktop/projects/afl+++/oss-fuzz-infra"
+project      = "libarchive"
+fuzzer       = "libarchive_fuzzer"
+engine       = "afl"
+sanitizer    = "address"
+architecture = "x86_64"
+language     = "c"
