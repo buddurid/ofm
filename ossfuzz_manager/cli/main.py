@@ -201,6 +201,10 @@ def cmd_coverage(args) -> int:
     digest = measure(target, corpus, Path(args.report_dir))
     _print(f"{digest.covered():,}/{digest.total():,} lines ({digest.pct()}%), "
            f"{digest.covered('functions'):,} functions")
+    _print(f"reachable: {digest.reachable_covered():,}/"
+           f"{digest.reachable_total():,} lines ({digest.reachable_pct()}%) "
+           f"over {digest.reachable_file_count()} files "
+           f"-- {digest.reachable_dark():,} dark lines still winnable")
     _print(f"digest -> {digest.path}")
     return 0
 
@@ -208,7 +212,8 @@ def cmd_coverage(args) -> int:
 def cmd_digest(args) -> int:
     target = resolve_target(args)
     digest = digest_report(target, Path(args.report_dir))
-    _print(f"digest -> {digest.path}  ({digest.pct()}% lines, "
+    _print(f"digest -> {digest.path}  ({digest.pct()}% lines project-wide, "
+           f"{digest.reachable_pct()}% reachable, "
            f"{len(digest.dark_reachable_functions)} dark reachable)")
     return 0
 
@@ -372,7 +377,7 @@ def _query_payload(digest: Digest, other: Digest | None, args) -> dict:
         return {"dark": [r.__dict__ for r in top_dark(digest, args.top)]}
     if args.partial:
         return {"partial": [r.__dict__ for r in top_partial(digest, args.top)]}
-    return {"totals": digest.totals}
+    return {"totals": digest.totals, "reachable": digest.reachable}
 
 
 def cmd_compare(args) -> int:

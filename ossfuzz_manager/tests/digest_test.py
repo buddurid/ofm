@@ -107,6 +107,58 @@ def test_build_digest_shape(tmp: Path) -> None:
     print("  synthetic digest shape OK")
 
 
+def test_reachable_scope(tmp: Path) -> None:
+    """Reachable totals drop the files this harness never executes.
+
+    live.c is 8/10 and never.c is 0/10. Project-wide that is 8/20 = 40%,
+    which says the campaign is failing; over the file the harness actually
+    runs it is 8/10 = 80%, which says it is nearly done and only two lines
+    are winnable. Both numbers must be present and must not be confused.
+    """
+    summary = {"data": [{
+        "totals": {"lines": {"covered": 8, "count": 20, "percent": 40.0},
+                   "functions": {"covered": 1, "count": 2, "percent": 50.0}},
+        "files": [
+            {"filename": "/src/proj/live.c",
+             "summary": {"lines": {"covered": 8, "count": 10, "percent": 80.0}}},
+            {"filename": "/src/proj/never.c",
+             "summary": {"lines": {"covered": 0, "count": 10, "percent": 0.0}}},
+        ],
+    }]}
+    export = {"data": [{"functions": [
+        {"name": "live_fn", "count": 4, "filenames": ["/src/proj/live.c"],
+         "regions": [_region(1, 10, 4), _region(5, 6, 0)]},
+    ]}]}
+    s, e = tmp / "rsummary.json", tmp / "rexport.json"
+    s.write_text(json.dumps(summary))
+    e.write_text(json.dumps(export))
+
+    dig = build_digest(s, e, "demo")
+    r = dig["reachable"]
+    assert r["files"] == 1 and r["files_total"] == 2, r
+    assert r["lines"] == {"covered": 8, "total": 10, "pct": 80.0}, r
+    assert r["dark"] == 2, r
+
+    parsed = Digest.from_dict(dig)
+    assert parsed.pct() == 40.0            # project-wide, unchanged
+    assert parsed.reachable_pct() == 80.0  # what the harness can touch
+    assert parsed.reachable_dark() == 2
+    assert parsed.reachable_file_set() == {"proj/live.c"}
+
+    # A digest written before this field existed must recompute rather than
+    # confidently report zero -- a silent zero is how this package lost an
+    # hour of campaign time once already.
+    legacy = dict(dig)
+    legacy.pop("reachable")
+    old_reader = Digest.from_dict(legacy)
+    assert old_reader.reachable == {}
+    assert old_reader.reachable_pct() == 80.0
+    assert old_reader.reachable_dark() == 2
+    assert old_reader.reachable_file_count() == 1   # not a confident 0
+    assert parsed.reachable_file_count() == 1
+    print("  reachable scope OK")
+
+
 def test_golden_characterization() -> None:
     """The ported writer reproduces the pre-port output, byte for byte."""
     if not GOLDEN.is_file():
@@ -152,6 +204,7 @@ def main() -> None:
     test_non_code_regions_ignored()
     with tempfile.TemporaryDirectory() as td:
         test_build_digest_shape(Path(td))
+        test_reachable_scope(Path(td))
     test_golden_characterization()
     print("\nDIGEST TEST PASSED")
 

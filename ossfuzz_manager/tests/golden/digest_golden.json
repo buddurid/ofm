@@ -1,126 +1,126 @@
 {
-  "note": "Characterization fixture: output of the pre-port writer (scripts/ossfuzz_coverage.py build_digest) on real llvm-cov artifacts. The ported writer must reproduce these byte for byte. Artifacts are looked up under <repo>/../ by default, or under $OFM_GOLDEN_ROOT; the cases skip when they are not on this machine.",
-  "project_root_hint": "..",
-  "cases": [
-    {
-      "artifacts": "runs/20261128_1h_agent/tick_report/tick_000_baseline",
-      "fuzzer": "xml",
-      "sha256": "21ef7f4f4921ca6d55f19750a4e94f3e7848bf70060c477c5b0c26893a94adc9",
-      "functions": 2691,
-      "dark_reachable": 1267,
-      "partial": 400,
-      "lines_covered": 15623,
-      "lines_pct": 18.99
-    },
-    {
-      "artifacts": "runs/20261128_1h_agent/tick_report/tick_001",
-      "fuzzer": "xml",
-      "sha256": "6e2abb95ad259f37d744d9001d7949f697b85858b59d55ff8fb999f74177e5ff",
-      "functions": 2691,
-      "dark_reachable": 1259,
-      "partial": 388,
-      "lines_covered": 15952,
-      "lines_pct": 19.39
-    },
-    {
-      "artifacts": "runs/20261128_1h_agent/tick_report/tick_002",
-      "fuzzer": "xml",
-      "sha256": "82733c069f9b51c3f6787a0a3417ae1f4b8c6a82e1289fbac359f9e8a1f2ff77",
-      "functions": 2691,
-      "dark_reachable": 1259,
-      "partial": 383,
-      "lines_covered": 16028,
-      "lines_pct": 19.48
-    },
-    {
-      "artifacts": "runs/20261128_1h_agent/tick_report/tick_003",
-      "fuzzer": "xml",
-      "sha256": "a480791b6ee6f056e0e912061264a22f392869561ee7ead33620d61458c1e099",
-      "functions": 2691,
-      "dark_reachable": 1259,
-      "partial": 382,
-      "lines_covered": 16042,
-      "lines_pct": 19.5
-    },
-    {
-      "artifacts": "runs/20261128_1h_control/tick_report/tick_000_baseline",
-      "fuzzer": "xml",
-      "sha256": "21ef7f4f4921ca6d55f19750a4e94f3e7848bf70060c477c5b0c26893a94adc9",
-      "functions": 2691,
-      "dark_reachable": 1267,
-      "partial": 400,
-      "lines_covered": 15623,
-      "lines_pct": 18.99
-    },
-    {
-      "artifacts": "runs/20261128_1h_control/tick_report/tick_001",
-      "fuzzer": "xml",
-      "sha256": "84ad576b2c72ebe8300ce8bc8856f8d93b4a38a0bf8db1ca8b23c015de55da5b",
-      "functions": 2691,
-      "dark_reachable": 1261,
-      "partial": 383,
-      "lines_covered": 15941,
-      "lines_pct": 19.38
-    },
-    {
-      "artifacts": "runs/20261128_1h_control/tick_report/tick_002",
-      "fuzzer": "xml",
-      "sha256": "eb7ece54847c86f3f9292bebc2e424d2867eb8413d00f84ccb49c4d5de93cae8",
-      "functions": 2691,
-      "dark_reachable": 1261,
-      "partial": 382,
-      "lines_covered": 15954,
-      "lines_pct": 19.39
-    },
-    {
-      "artifacts": "runs/20261128_1h_control/tick_report/tick_003",
-      "fuzzer": "xml",
-      "sha256": "a80ea43a7588af773b285fb09377bd1b853829654f993402e29d6e8bb137b544",
-      "functions": 2691,
-      "dark_reachable": 1261,
-      "partial": 379,
-      "lines_covered": 16003,
-      "lines_pct": 19.45
-    },
-    {
-      "artifacts": "runs/20261129_1h_agent/tick_report/tick_000_baseline",
-      "fuzzer": "xml",
-      "sha256": "21ef7f4f4921ca6d55f19750a4e94f3e7848bf70060c477c5b0c26893a94adc9",
-      "functions": 2691,
-      "dark_reachable": 1267,
-      "partial": 400,
-      "lines_covered": 15623,
-      "lines_pct": 18.99
-    },
-    {
-      "artifacts": "runs/20261129_1h_agent/tick_report/tick_001",
-      "fuzzer": "xml",
-      "sha256": "b0b19642e1723ed327fd25a98e3a99fb08c40a61c47aa35d597fd1a2457c0ae7",
-      "functions": 2691,
-      "dark_reachable": 1261,
-      "partial": 384,
-      "lines_covered": 15938,
-      "lines_pct": 19.38
-    },
-    {
-      "artifacts": "runs/20261129_1h_agent/tick_report/tick_002",
-      "fuzzer": "xml",
-      "sha256": "b9875a0b8b5530fa2cfd8e929d51f2c09421eaa32132d961ac435f1dea8abd0a",
-      "functions": 2691,
-      "dark_reachable": 1261,
-      "partial": 384,
-      "lines_covered": 15964,
-      "lines_pct": 19.41
-    },
-    {
-      "artifacts": "runs/20261129_1h_agent/tick_report/tick_003",
-      "fuzzer": "xml",
-      "sha256": "788dd5440dca1473ae7e32e919ab0bceba9ed867f6d61d323659ba91997f1e15",
-      "functions": 2691,
-      "dark_reachable": 1261,
-      "partial": 383,
-      "lines_covered": 16035,
-      "lines_pct": 19.49
-    }
-  ]
+ "note": "Characterization fixture: output of the pre-port writer (scripts/ossfuzz_coverage.py build_digest) on real llvm-cov artifacts. The ported writer must reproduce these byte for byte. Artifacts are looked up under <repo>/../ by default, or under $OFM_GOLDEN_ROOT; the cases skip when they are not on this machine.",
+ "project_root_hint": "..",
+ "cases": [
+  {
+   "artifacts": "runs/20261128_1h_agent/tick_report/tick_000_baseline",
+   "fuzzer": "xml",
+   "sha256": "66febee94208398b99e6638ca07a74184124b841f8dd39c4262c8a49e905a8c2",
+   "functions": 2691,
+   "dark_reachable": 1267,
+   "partial": 400,
+   "lines_covered": 15623,
+   "lines_pct": 18.99
+  },
+  {
+   "artifacts": "runs/20261128_1h_agent/tick_report/tick_001",
+   "fuzzer": "xml",
+   "sha256": "2c60cd2bf0f918a6313bb57c31f968c1349357ec9953e0305f54a4f72d26d27c",
+   "functions": 2691,
+   "dark_reachable": 1259,
+   "partial": 388,
+   "lines_covered": 15952,
+   "lines_pct": 19.39
+  },
+  {
+   "artifacts": "runs/20261128_1h_agent/tick_report/tick_002",
+   "fuzzer": "xml",
+   "sha256": "f5bcac8876d2330f0744c8a2762466727a0e5d4a52f3aa8a45623463cbae8b1f",
+   "functions": 2691,
+   "dark_reachable": 1259,
+   "partial": 383,
+   "lines_covered": 16028,
+   "lines_pct": 19.48
+  },
+  {
+   "artifacts": "runs/20261128_1h_agent/tick_report/tick_003",
+   "fuzzer": "xml",
+   "sha256": "eea653b4517f1ed1b542ec47c9f0743af7c85d866b10865d01b95b502a601df4",
+   "functions": 2691,
+   "dark_reachable": 1259,
+   "partial": 382,
+   "lines_covered": 16042,
+   "lines_pct": 19.5
+  },
+  {
+   "artifacts": "runs/20261128_1h_control/tick_report/tick_000_baseline",
+   "fuzzer": "xml",
+   "sha256": "66febee94208398b99e6638ca07a74184124b841f8dd39c4262c8a49e905a8c2",
+   "functions": 2691,
+   "dark_reachable": 1267,
+   "partial": 400,
+   "lines_covered": 15623,
+   "lines_pct": 18.99
+  },
+  {
+   "artifacts": "runs/20261128_1h_control/tick_report/tick_001",
+   "fuzzer": "xml",
+   "sha256": "39f7aa851e412f9a0413baa0a5e43d80127319badf713dddf692a59dadd65e6d",
+   "functions": 2691,
+   "dark_reachable": 1261,
+   "partial": 383,
+   "lines_covered": 15941,
+   "lines_pct": 19.38
+  },
+  {
+   "artifacts": "runs/20261128_1h_control/tick_report/tick_002",
+   "fuzzer": "xml",
+   "sha256": "d829c8104e652846e46beddb3f6f2fac7c380000f2f779082778a91f4fbb8dd1",
+   "functions": 2691,
+   "dark_reachable": 1261,
+   "partial": 382,
+   "lines_covered": 15954,
+   "lines_pct": 19.39
+  },
+  {
+   "artifacts": "runs/20261128_1h_control/tick_report/tick_003",
+   "fuzzer": "xml",
+   "sha256": "5fda6d842e0616d33d2fa5b7c9ad1e7c5d7074d4b6d0b06d617406b07b4786e5",
+   "functions": 2691,
+   "dark_reachable": 1261,
+   "partial": 379,
+   "lines_covered": 16003,
+   "lines_pct": 19.45
+  },
+  {
+   "artifacts": "runs/20261129_1h_agent/tick_report/tick_000_baseline",
+   "fuzzer": "xml",
+   "sha256": "66febee94208398b99e6638ca07a74184124b841f8dd39c4262c8a49e905a8c2",
+   "functions": 2691,
+   "dark_reachable": 1267,
+   "partial": 400,
+   "lines_covered": 15623,
+   "lines_pct": 18.99
+  },
+  {
+   "artifacts": "runs/20261129_1h_agent/tick_report/tick_001",
+   "fuzzer": "xml",
+   "sha256": "1389c6cb9f83be0e18e5e8f292425150c12071b3dff9be6bd37e17718ccc9359",
+   "functions": 2691,
+   "dark_reachable": 1261,
+   "partial": 384,
+   "lines_covered": 15938,
+   "lines_pct": 19.38
+  },
+  {
+   "artifacts": "runs/20261129_1h_agent/tick_report/tick_002",
+   "fuzzer": "xml",
+   "sha256": "c1d9fdbe8991e63d45f7c34f5738c23a880ca57720bb58787111f34c5ad4be3f",
+   "functions": 2691,
+   "dark_reachable": 1261,
+   "partial": 384,
+   "lines_covered": 15964,
+   "lines_pct": 19.41
+  },
+  {
+   "artifacts": "runs/20261129_1h_agent/tick_report/tick_003",
+   "fuzzer": "xml",
+   "sha256": "2e73eb22acaaf44b740036c93dbb36d056d8e81ac7ae50e038f91d55fb1d7775",
+   "functions": 2691,
+   "dark_reachable": 1261,
+   "partial": 383,
+   "lines_covered": 16035,
+   "lines_pct": 19.49
+  }
+ ]
 }

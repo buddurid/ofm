@@ -47,9 +47,17 @@ class Snapshot:
     branches: int = 0
     branches_total: int = 0
     branches_pct: float = 0.0
+    # Coverage over the files the harness demonstrably executes. The
+    # project-wide numbers above stay; these are the ones that move.
+    reachable_lines: int = 0
+    reachable_lines_total: int = 0
+    reachable_lines_pct: float = 0.0
+    reachable_files: int = 0
+    newly_reachable_files: int | None = None
     gained_functions: int | None = None
     gained_lines: int | None = None
     gained_branches: int | None = None
+    gained_reachable_lines: int | None = None
 
     @classmethod
     def of(cls, digest: Digest, tick: int, queue: int, label: str,
@@ -63,6 +71,29 @@ class Snapshot:
             if baseline is not None:
                 setattr(snap, f"gained_{metric}",
                         digest.covered(metric) - baseline.covered(metric))
+
+        # The reachable denominator is pinned to the BASELINE's file set, not
+        # recomputed per tick. Recomputing it would add a whole file's lines
+        # to the denominator the moment one covered line opened that file,
+        # and the reported percentage would DROP on the campaign's best
+        # ticks. Pinning keeps every tick comparable; newly_reachable_files
+        # reports the event separately, because a harness reaching a file it
+        # never reached before is worth seeing on its own.
+        if baseline is not None:
+            pinned = baseline.reachable_file_set()
+            covered, total = digest.lines_in(pinned)
+            base_covered, _ = baseline.lines_in(pinned)
+            snap.gained_reachable_lines = covered - base_covered
+            snap.newly_reachable_files = len(
+                digest.reachable_file_set() - pinned)
+        else:
+            pinned = digest.reachable_file_set()
+            covered, total = digest.lines_in(pinned)
+        snap.reachable_lines = covered
+        snap.reachable_lines_total = total
+        snap.reachable_lines_pct = (round(100.0 * covered / total, 2)
+                                    if total else 0.0)
+        snap.reachable_files = len(pinned)
         return snap
 
     def as_dict(self) -> dict:
@@ -148,7 +179,17 @@ class Timeline:
         if not self.snapshots:
             return
         s = self.snapshots[-1]
+        reach = ""
+        if s.get("reachable_lines_total"):
+            reach = (f" | reachable {s['reachable_lines']:,}/"
+                     f"{s['reachable_lines_total']:,} "
+                     f"({s['reachable_lines_pct']}%)")
+            if s.get("gained_reachable_lines") is not None:
+                reach += f" +{s['gained_reachable_lines']}"
+            if s.get("newly_reachable_files"):
+                reach += f", {s['newly_reachable_files']} new file(s)"
         log(f"tick {s['tick']}: {s['lines']:,} lines ({s['lines_pct']}%), "
             f"{s['functions']:,} functions, queue {s['queue']:,}"
             + (f", +{s['gained_lines']} lines vs baseline"
-               if s.get("gained_lines") is not None else ""))
+               if s.get("gained_lines") is not None else "")
+            + reach)

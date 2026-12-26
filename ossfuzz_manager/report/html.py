@@ -55,6 +55,8 @@ def render_progress(timeline: list[dict], out: Path, title: str) -> Path:
             f"({snap['lines_pct']}%)</span></td>"
             f"<td>{snap['branches']:,} <span class='muted'>"
             f"({snap['branches_pct']}%)</span></td>"
+            f"<td>{snap.get('reachable_lines', 0):,} <span class='muted'>"
+            f"({snap.get('reachable_lines_pct', 0)}%)</span></td>"
             f"<td class='{cls}'>{gained}</td></tr>"
         )
     body = f"""<div class="card">
@@ -64,10 +66,17 @@ def render_progress(timeline: list[dict], out: Path, title: str) -> Path:
  <span class="big">+{last.get('gained_lines', 0):,}</span> lines,
  +{last.get('gained_functions', 0)} functions,
  +{last.get('gained_branches', 0):,} branches vs baseline</div>
+ <div class="muted">Reachable scope ({last.get('reachable_files', 0)} files the
+ harness executes): <b>{base.get('reachable_lines_pct', 0)}%</b> &rarr;
+ <b>{last.get('reachable_lines_pct', 0)}%</b>
+ ({last.get('reachable_lines', 0):,}/{last.get('reachable_lines_total', 0):,} lines).
+ Project-wide: {base.get('lines_pct', 0)}% &rarr; {last.get('lines_pct', 0)}%.</div>
 </div>
 <table><thead><tr>
  <th>tick</th><th>time</th><th>label</th><th>queue</th>
- <th>functions</th><th>lines</th><th>branches</th><th>gained vs baseline</th>
+ <th>functions</th><th>lines</th><th>branches</th>
+ <th title="lines in files this harness actually executes">reachable</th>
+ <th>gained vs baseline</th>
 </tr></thead><tbody>
 {''.join(rows)}
 </tbody></table>"""

@@ -141,6 +141,33 @@ def build_digest(summary_path: Path, export_path: Path, fuzzer: str) -> dict:
     # something.
     unreachable_files = {f["file"] for f in files if f["lines_covered"] == 0}
 
+    # Lines in a file this harness never executes cannot be won by any input,
+    # so counting them in the denominator makes every campaign look worse
+    # than it is and hides the movement that did happen. elfutils reads
+    # 20.31% project-wide but 58.91% over the files `fuzz-libdwfl` actually
+    # runs -- 236 of its 308 files are disassemblers, deflate and the
+    # unwinder, which that harness cannot call at all. The same +24 lines are
+    # +0.09pp or +0.25pp depending on which denominator you quote.
+    #
+    # Both are reported on purpose. `totals` stays the llvm-cov number every
+    # existing consumer already reads and what OSS-Fuzz publishes; `reachable`
+    # is the one worth steering a campaign by. Deleting either invites the
+    # mistake of comparing one against the other.
+    reached = [f for f in files if f["lines_covered"] > 0]
+    reached_covered = sum(f["lines_covered"] for f in reached)
+    reached_total = sum(f["lines_total"] for f in reached)
+    reachable_totals = {
+        "files": len(reached),
+        "files_total": len(files),
+        "lines": {
+            "covered": reached_covered,
+            "total": reached_total,
+            "pct": (round(100.0 * reached_covered / reached_total, 2)
+                    if reached_total else 0.0),
+        },
+        "dark": reached_total - reached_covered,
+    }
+
     functions = []
     for fn in export.get("functions", []):
         filenames = fn.get("filenames") or ["?"]
@@ -178,6 +205,7 @@ def build_digest(summary_path: Path, export_path: Path, fuzzer: str) -> dict:
         "totals": totals,
         "files": files,
         "unreachable_files": sorted(unreachable_files),
+        "reachable": reachable_totals,
         "functions": functions,
         "zero_cov_functions": [f["name"] for f in functions if f["count"] == 0],
         # Never-executed functions in files the harness demonstrably reaches:
@@ -245,6 +273,7 @@ class Digest:
     files: list[dict]
     functions: list[FunctionCoverage]
     unreachable_files: list[str] = field(default_factory=list)
+    reachable: dict = field(default_factory=dict)
     zero_cov_functions: list[str] = field(default_factory=list)
     dark_reachable_functions: list[str] = field(default_factory=list)
     partial_functions: list[str] = field(default_factory=list)
@@ -275,6 +304,7 @@ class Digest:
             files=data.get("files", []),
             functions=functions,
             unreachable_files=data.get("unreachable_files", []),
+            reachable=data.get("reachable", {}),
             zero_cov_functions=data.get("zero_cov_functions", []),
             dark_reachable_functions=data.get("dark_reachable_functions", []),
             partial_functions=data.get("partial_functions", []),
@@ -327,6 +357,64 @@ class Digest:
 
     def total(self, metric: str = "lines") -> int:
         return int(self.totals.get(metric, {}).get("total", 0))
+
+    # -- reachable-scoped lookups -------------------------------------- #
+    #
+    # Scoped to the files this harness demonstrably executes. A digest
+    # written before this field existed has none, so every accessor falls
+    # back to recomputing from `files` rather than reporting a confident
+    # zero -- the failure mode this package has been bitten by twice.
+
+    def reachable_file_set(self) -> set[str]:
+        """Files with at least one covered line."""
+        if self.files:
+            return {f["file"] for f in self.files if f.get("lines_covered", 0) > 0}
+        return set()
+
+    def lines_in(self, files: set[str]) -> tuple[int, int]:
+        """(covered, total) lines over an explicit file set.
+
+        A caller comparing ticks needs ONE denominator pinned across all of
+        them: recomputing "files touched so far" per tick makes the
+        percentage fall when a brand-new subsystem opens, which is the
+        opposite of what happened.
+        """
+        covered = total = 0
+        for f in self.files:
+            if f["file"] in files:
+                covered += f.get("lines_covered", 0)
+                total += f.get("lines_total", 0)
+        return covered, total
+
+    def reachable_covered(self) -> int:
+        if self.reachable:
+            return int(self.reachable.get("lines", {}).get("covered", 0))
+        return self.lines_in(self.reachable_file_set())[0]
+
+    def reachable_total(self) -> int:
+        if self.reachable:
+            return int(self.reachable.get("lines", {}).get("total", 0))
+        return self.lines_in(self.reachable_file_set())[1]
+
+    def reachable_pct(self) -> float:
+        if self.reachable:
+            return float(self.reachable.get("lines", {}).get("pct", 0.0))
+        covered, total = self.lines_in(self.reachable_file_set())
+        return round(100.0 * covered / total, 2) if total else 0.0
+
+    def reachable_file_count(self) -> int:
+        """How many files the harness executes.
+
+        Never read `self.reachable["files"]` directly: a digest written
+        before that key existed would hand the caller a confident 0.
+        """
+        if self.reachable:
+            return int(self.reachable.get("files", 0))
+        return len(self.reachable_file_set())
+
+    def reachable_dark(self) -> int:
+        """Dark lines that some input to THIS harness could still reach."""
+        return self.reachable_total() - self.reachable_covered()
 
     def function(self, name: str) -> FunctionCoverage | None:
         """Exact name, then unique short-name match."""
